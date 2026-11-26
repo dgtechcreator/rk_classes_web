@@ -148,8 +148,15 @@ COMMIT;",
     public List<FeePayment> GetDeletedPayments()
         => db.Read("sp_GetDeletedFeePayments", new(), MapFee);
 
-    // Same rule as sp_GetDashboardStats.FeesThisMonth: PaymentDate in the current month, not deleted.
-    public List<FeePayment> GetPaymentsThisMonth()
+    // Month collection = every receipt (not deleted) dated in the month, whatever the student's status or academic year
+    // today: money received stays counted after the student leaves. LookupRepo's "Fees This Month" card uses the same rule.
+    public List<FeePayment> GetPaymentsThisMonth() => PaymentsWhere("MONTH(fp.PaymentDate)=MONTH(GETDATE()) AND YEAR(fp.PaymentDate)=YEAR(GETDATE())");
+
+    /// Same rule for any calendar month (month-wise fees summary).
+    public List<FeePayment> GetPaymentsOfMonth(int year, int month)
+        => PaymentsWhere($"MONTH(fp.PaymentDate)={month} AND YEAR(fp.PaymentDate)={year}");
+
+    List<FeePayment> PaymentsWhere(string dateFilter)
         => db.Sql($@"SELECT fp.*,s.FullName AS StudentName,s.AdmissionNo,s.RollNo,
             c.ClassName,sec.SectionName,ft.TypeName AS FeeTypeName,u.FullName AS CollectorName
             FROM FeePayments fp
@@ -158,8 +165,7 @@ COMMIT;",
             LEFT JOIN Sections sec ON sec.SectionId= s.SectionId
             LEFT JOIN FeeTypes ft  ON ft.FeeTypeId = fp.FeeTypeId
             LEFT JOIN Users    u   ON u.UserId     = fp.CollectedBy
-            WHERE fp.IsDeleted=0 AND s.Status='Active' AND s.AcademicYearId={CurrentYear.Id}
-              AND MONTH(fp.PaymentDate)=MONTH(GETDATE()) AND YEAR(fp.PaymentDate)=YEAR(GETDATE())
+            WHERE fp.IsDeleted=0 AND {dateFilter}
             ORDER BY fp.PaymentDate DESC, fp.CreatedAt DESC", MapFee);
 
     public List<FeePayment> GetStudentHistory(int studentId)

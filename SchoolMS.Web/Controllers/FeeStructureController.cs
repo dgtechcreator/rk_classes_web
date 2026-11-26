@@ -84,7 +84,16 @@ public class FeeStructureController(FeeStructureService svc, LookupService looku
         int? feeTypeId, string? status, int page = 1)
     {
         yearId ??= lookup.GetCurrentYearId();
-        var (data, total) = svc.GetFeesDue(yearId, classId, sectionId, feeTypeId, status, page, 20);
+        var all = svc.GetFeesLedger(yearId, classId, sectionId, feeTypeId, status);
+        var total = all.Count;
+        page = Math.Max(1, page);
+        var data = all.Skip((page - 1) * 20).Take(20).ToList();
+        // The totals on top are of everything that matches the filter, not only the page shown.
+        ViewBag.SumBilled   = all.Sum(f => f.Amount + f.AdditionalFees);
+        ViewBag.SumDiscount = all.Sum(f => f.Discount);
+        ViewBag.SumPaid     = all.Sum(f => f.PaidAmount);
+        ViewBag.SumBalance  = all.Sum(f => f.BalanceAmount);
+        ViewBag.Overdue     = all.Count(f => f.Status is "Pending" or "Partial" && f.DueDate < DateTime.Today);
         ViewBag.Years     = lookup.GetYears();
         ViewBag.Classes   = lookup.GetClasses();
         ViewBag.Sections  = lookup.GetSections();
@@ -98,6 +107,13 @@ public class FeeStructureController(FeeStructureService svc, LookupService looku
         ViewBag.Total     = total;
         ViewBag.TotalPages= Math.Max(1,(int)Math.Ceiling((double)total/20));
         return View(data);
+    }
+
+    /// <summary>Excel of every ledger entry matching the Fees Due filters (not only the page on screen).</summary>
+    public IActionResult ExportFeesDue(int? yearId, int? classId, int? sectionId, int? feeTypeId, string? status)
+    {
+        var f = SchoolMS.Web.Utils.FinanceExports.FeesDue(svc, yearId ?? lookup.GetCurrentYearId(), classId, sectionId, feeTypeId, status);
+        return File(f.Bytes, SchoolMS.Web.Utils.XlsxWriter.ContentType, f.Name);
     }
 
     [HttpPost]

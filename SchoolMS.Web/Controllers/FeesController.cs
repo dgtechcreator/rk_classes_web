@@ -386,6 +386,22 @@ public class FeesController(FeesService svc, LookupService lookup,
         });
     }
 
+    /// <summary>Excel of the Fees Payment section: every student with their fee position, and every receipt.</summary>
+    [RequireLogin]
+    public IActionResult ExportAll()
+    {
+        var f = SchoolMS.Web.Utils.FinanceExports.AllFees(svc);
+        return File(f.Bytes, SchoolMS.Web.Utils.XlsxWriter.ContentType, f.Name);
+    }
+
+    /// <summary>Excel of every receipt matching the Summary filters (not only the page on screen).</summary>
+    [RequireLogin]
+    public IActionResult ExportSummary(string? search = null, string? month = null, int? feeType = null)
+    {
+        var f = SchoolMS.Web.Utils.FinanceExports.Payments(svc, search, month, feeType);
+        return File(f.Bytes, SchoolMS.Web.Utils.XlsxWriter.ContentType, f.Name);
+    }
+
     // ── Summary JSON for Dashboard popup ─────────────────────────
     [HttpGet]
     [RequireLogin]

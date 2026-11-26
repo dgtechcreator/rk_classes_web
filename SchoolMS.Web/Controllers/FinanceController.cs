@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SchoolMS.Services;
 using SchoolMS.Web.Filters;
+using SchoolMS.Web.Utils;
 
 namespace SchoolMS.Web.Controllers;
 
@@ -136,31 +137,21 @@ public class FinanceController(FeesService feesSvc, StudentService studentSvc,
     [HttpGet]
     public IActionResult ExportAcademicBreakdown()
     {
-        try
-        {
-            var yearId = lookupSvc.GetCurrentYearId() ?? 1;
-            List<SchoolMS.Domain.FinanceAcademicBreakdown> academicData;
-            try { academicData = feesSvc.GetFinanceGroups(); if (academicData.Count == 0) academicData = feesSvc.GetFinanceDashboardAcademic(yearId); }
-            catch { academicData = feesSvc.GetFinanceDashboardAcademic(yearId); }
-
-            var csv = new System.Text.StringBuilder();
-            csv.AppendLine("Standard,Batch,Medium,No. of Students,Total Fees (after discount),Discount (info),Collected,Balance");
-
-            foreach (var row in academicData)
-            {
-                var balance = row.TotalFees - row.EstimatedCollected - row.EstimatedDiscount;
-                csv.AppendLine($"{row.ClassName},{row.BatchName},{row.SectionName},{row.StudentCount},{(long)(row.TotalFees - row.EstimatedDiscount)},{(long)row.EstimatedDiscount},{(long)row.EstimatedCollected},{(long)balance}");
-            }
-
-            var fileName = $"AcademicBreakdown_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
-            return File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", fileName);
-        }
+        try { return Excel(FinanceExports.Breakdown(feesSvc, lookupSvc)); }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Export Error: {ex.Message}");
             return BadRequest("Error exporting data");
         }
     }
+
+    /// <summary>Excel of the student list on screen (same class / batch / medium, plus its search box and Due / Paid up chip).</summary>
+    [HttpGet]
+    public IActionResult ExportStudents(string? className = null, string? batchName = null, string? sectionName = null, bool anyBatch = false,
+        bool noMedium = false, string? status = null, string? q = null)
+        => Excel(FinanceExports.Students(feesSvc, className, batchName, sectionName, anyBatch, noMedium, status, q));
+
+    IActionResult Excel(FinanceExports.ExcelFile f) => File(f.Bytes, XlsxWriter.ContentType, f.Name);
 
     [HttpGet]
     public IActionResult ExportClassStudents(string className, string batchName)
@@ -169,16 +160,13 @@ public class FinanceController(FeesService feesSvc, StudentService studentSvc,
         {
             var details = feesSvc.GetClassStudentFeeDetails(className, batchName);
 
-            var csv = new System.Text.StringBuilder();
-            csv.AppendLine("Student Name,Total Fees,Discount,Collected,Balance");
-
+            var sheet = new XlsxSheet("Students", "Student Name", "Total Fees", "Discount", "Collected", "Balance");
             foreach (var student in details)
-            {
-                csv.AppendLine($"{student.StudentName},{(long)student.TotalFees},{(long)student.Discount},{(long)student.Collected},{(long)student.Balance}");
-            }
+                sheet.Add(student.StudentName, student.TotalFees, student.Discount, student.Collected, student.Balance);
+            sheet.Total = new object?[] { "TOTAL", details.Sum(s => s.TotalFees), details.Sum(s => s.Discount), details.Sum(s => s.Collected), details.Sum(s => s.Balance) };
 
-            var fileName = $"{className}_{batchName}_StudentDetails_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
-            return File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", fileName);
+            var fileName = $"{className}_{batchName}_StudentDetails_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
+            return File(XlsxWriter.Write(sheet), XlsxWriter.ContentType, fileName);
         }
         catch (Exception ex)
         {

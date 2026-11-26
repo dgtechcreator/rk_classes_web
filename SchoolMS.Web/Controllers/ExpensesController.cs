@@ -25,6 +25,14 @@ public class ExpensesController(ExpensesService svc, LookupService lookup) : Con
         });
     }
 
+    /// <summary>Excel of every expense of the period / search / category on screen (not only the page shown).</summary>
+    public IActionResult Export(string? search=null, int? category=null, string? ym=null, DateTime? from=null, DateTime? to=null, bool all=false)
+    {
+        var (f, t, _) = ExpenseRange.Resolve(ym, from, to, all);
+        var file = SchoolMS.Web.Utils.FinanceExports.Expenses(svc, search, category, f, t);
+        return File(file.Bytes, SchoolMS.Web.Utils.XlsxWriter.ContentType, file.Name);
+    }
+
     public IActionResult Create() => View("Form", new ExpenseFormVM {
         Expense=new Expense { ExpenseDate=DateTime.Today },
         Categories=lookup.GetExpCats(),

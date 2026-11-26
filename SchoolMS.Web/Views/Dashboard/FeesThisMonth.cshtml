@@ -1,17 +1,33 @@
 @model List<SchoolMS.Domain.FeePayment>
 @{
-    ViewData["Title"] = "Fees This Month";
+    ViewData["Title"] = "Fees — Month wise";
     var total = Model.Sum(p => p.NetAmount);
+    var month = (DateTime)ViewBag.Month;
+    var current = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    string Ym(DateTime d) => d.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+    var byMode = Model.GroupBy(p => string.IsNullOrWhiteSpace(p.PaymentMode) ? "Other" : p.PaymentMode.Trim())
+                      .OrderByDescending(g => g.Sum(p => p.NetAmount)).ToList();
 }
 
 <div class="pg-hdr">
   <div class="pg-row" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
     <div>
-      <h1>💰 Fees — @DateTime.Today.ToString("MMMM yyyy")</h1>
-      <p>@Model.Count payments received this month · Total <b>₹@total.ToString("N0")</b></p>
+      <h1>💰 Fees — @month.ToString("MMMM yyyy")</h1>
+      <p>@Model.Count payments received · Total <b>₹@total.ToString("N0")</b></p>
     </div>
     <a href="/Dashboard/Index" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Dashboard</a>
   </div>
+</div>
+
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+  <a href="/Dashboard/FeesThisMonth?ym=@Ym(month.AddMonths(-1))" class="btn btn-outline btn-sm" title="Previous month">&#8249;</a>
+  <input type="month" class="fc" style="max-width:180px;" value="@Ym(month)" max="@Ym(current)"
+         onchange="if(this.value) location.href='/Dashboard/FeesThisMonth?ym='+this.value"/>
+  @if (month < current) { <a href="/Dashboard/FeesThisMonth?ym=@Ym(month.AddMonths(1))" class="btn btn-outline btn-sm" title="Next month">&#8250;</a> }
+  <a href="/Dashboard/FeesThisMonth" class="btn btn-outline btn-sm">This month</a>
+  @foreach (var g in byMode)
+  { <span class="badge b-purple">@g.Key: ₹@g.Sum(p => p.NetAmount).ToString("N0") (@g.Count())</span> }
+  <a href="/Dashboard/ExportFeesMonth?ym=@Ym(month)" class="btn btn-sm" style="background:#16a34a;color:#fff;border:none;margin-left:auto;"><i class="fas fa-file-excel"></i> Download Excel</a>
 </div>
 
 <div class="card" style="padding:0;">
@@ -35,7 +51,7 @@
         </tr>
       }
       @if (!Model.Any())
-      {<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--mu);">No payments received this month yet.</td></tr>}
+      {<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--mu);">No payments received in @month.ToString("MMMM yyyy").</td></tr>}
       </tbody>
     </table>
   </div>

@@ -21,7 +21,9 @@
 
 @if (fin != null) {
 <div class="fu-card"><div class="fu-grid">
-  <div><label>Total fees</label><b>₹@fin.TotalFees.ToString("N0")</b></div>
+  <div><label>Total fees</label><b>₹@((fin.TotalFees - fin.Discount).ToString("N0"))</b>
+    @if (fin.Discount > 0) { <div style="font-size:12px;color:#6b7280;">Fee ₹@fin.TotalFees.ToString("N0") − discount ₹@fin.Discount.ToString("N0")</div> }
+  </div>
   <div><label>Collected</label><b style="color:#16a34a">₹@fin.Collected.ToString("N0")</b></div>
   <div><label>Balance</label><b style="color:@(fin.Balance > 0 ? "#dc2626" : "#16a34a")">₹@fin.Balance.ToString("N0")</b></div>
   <div><label>Phones</label>

@@ -53,6 +53,7 @@
         <input type="date" name="to" value="@(Model.To?.ToString("yyyy-MM-dd"))" class="fc" style="max-width:150px;" />
         <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Filter</button>
         <a href="/Expenses/Index" class="btn btn-outline btn-sm" title="Back to this month"><i class="fas fa-times"></i></a>
+        <a href="/Expenses/Export?@(Model.Mode == "all" ? "all=true" : "from=" + Model.From?.ToString("yyyy-MM-dd") + "&to=" + Model.To?.ToString("yyyy-MM-dd"))&search=@Uri.EscapeDataString(Model.Search ?? "")&category=@Model.CategoryFilter" class="btn btn-sm" style="background:#16a34a;color:#fff;border:none;"><i class="fas fa-file-excel"></i> Download Excel</a>
     </div>
 </form>
 

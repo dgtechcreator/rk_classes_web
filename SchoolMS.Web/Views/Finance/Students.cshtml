@@ -30,6 +30,7 @@
     <button type="button" class="btn btn-sm fsChip btn-outline" data-f="due" onclick="fsSetFilter('due')">Due</button>
     <button type="button" class="btn btn-sm fsChip btn-outline" data-f="paid" onclick="fsSetFilter('paid')">Paid up</button>
     <button type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border:none;" onclick="fsRemindAll()"><i class="fas fa-bell"></i> Fee reminder to all due</button>
+    <button type="button" class="btn btn-sm" style="background:#16a34a;color:#fff;border:none;" onclick="fsExcel()"><i class="fas fa-file-excel"></i> Download Excel</button>
     <span id="fsCount" class="text-mu" style="margin-left:auto;font-size:12px;"></span>
   </div>
   <div class="tbl-wrap">
@@ -106,6 +107,16 @@
     document.getElementById('fsCount').textContent = shown + ' students';
   }
   fsSetFilter('@(view == "due" ? "due" : "all")');
+
+  // The page's own address carries the class / batch / medium; the search box and the chip are added to it.
+  function fsExcel() {
+    const p = new URLSearchParams(location.search);
+    p.delete('view');
+    if (fsMode !== 'all') p.set('status', fsMode);
+    const q = document.getElementById('fsSearch').value.trim();
+    if (q) p.set('q', q);
+    location.href = '/Finance/ExportStudents?' + p.toString();
+  }
 
   async function fsRemindAll() {
     // every due student that is currently shown (search / filter respected)

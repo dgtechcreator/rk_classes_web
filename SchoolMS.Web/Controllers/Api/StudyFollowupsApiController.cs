@@ -41,6 +41,38 @@ public class StudyFollowupsApiController(StudyFollowupService svc, LookupService
     [HttpGet("students")]
     public IActionResult Students(string? q) => Ok(StudyHelpers.SearchStudents(students, lookup, q));
 
+    /// <summary>Batch-wise follow-up: every active student with class / medium / batch, phones, follow-up figures and the newest oral test.</summary>
+    [HttpGet("batch-students")]
+    public IActionResult BatchStudents()
+        => Ok(svc.BatchStudents().Select(x =>
+        {
+            var (s, history) = x;
+            var oral = history.FirstOrDefault(h => h.IsOral);
+            var next = history.FirstOrDefault()?.NextDate;
+            return new {
+                studentId = s.StudentId, name = s.FullName, admissionNo = s.AdmissionNo, className = s.ClassName, sectionName = s.SectionName, batchName = s.BatchName,
+                phone = s.Phone, fatherPhone = s.FatherPhone, motherPhone = s.MotherPhone,
+                calls = history.Count(h => !h.IsOral), orals = history.Count(h => h.IsOral),
+                lastAt = history.FirstOrDefault()?.FollowupAt.ToString("yyyy-MM-ddTHH:mm:ss"), nextDate = next?.ToString("yyyy-MM-dd"),
+                due = next != null && next.Value.Date <= DateTime.Today,
+                lastOral = oral == null ? null : new {
+                    date = oral.FollowupAt.ToString("yyyy-MM-dd"), subject = oral.Subject, topic = oral.Topic, result = oral.Result,
+                    marks = oral.Marks, outOf = oral.OutOf,
+                },
+            };
+        }));
+
+    public record MessageItem(int StudentId, string Message);
+    public record SendMessageReq(List<MessageItem> Messages);
+
+    /// <summary>Oral test message (common or typed) to the parents' app of the chosen students.</summary>
+    [HttpPost("message")]
+    public IActionResult Message([FromBody] SendMessageReq req)
+    {
+        var (error, sent) = svc.SendMessage((req.Messages ?? new()).Select(m => (m.StudentId, m.Message ?? "")).ToList());
+        return error != null ? BadRequest(new { success = false, error, message = error }) : Ok(new { success = true, sent });
+    }
+
     [HttpPost("add")]
     public IActionResult Add([FromBody] StudyAddReq req)
     {

@@ -61,7 +61,8 @@ public class StudentRepo(CommonConnectivity db)
         }, MapStudent);
         return l;
     }
-    /// <summary>Moves the given ACTIVE students to one batch (e.g. a combined class split into Maths / S P). Returns how many moved.</summary>
+    /// <summary>Moves the given ACTIVE students to one batch (e.g. a combined class split into Maths / S P). Returns how many moved.
+    /// A student who actually changes batch gets the next free roll number of the new batch, so rolls never repeat there.</summary>
     public int SetBatch(IEnumerable<int> ids, int batchId)
     {
         var list = ids.Distinct().Take(1000).ToList();
@@ -69,7 +70,20 @@ public class StudentRepo(CommonConnectivity db)
         var names = string.Join(",", list.Select((_, i) => "@I" + i));
         var p = new Dictionary<string, object?> { { "@B", batchId } };
         for (int i = 0; i < list.Count; i++) p["@I" + i] = list[i];
-        return db.ExecSql($"UPDATE Students SET BatchId=@B WHERE Status='Active' AND StudentId IN ({names})", p);
+        return db.ExecSql($@"
+            ;WITH moved AS (
+                SELECT s.StudentId,
+                       ISNULL((SELECT MAX(TRY_CAST(LTRIM(RTRIM(x.RollNo)) AS INT)) FROM Students x
+                               WHERE x.ClassId = s.ClassId AND x.SectionId = s.SectionId AND x.BatchId = @B AND x.Status = 'Active'
+                                 AND ISNULL(x.AcademicYearId, 0) = ISNULL(s.AcademicYearId, 0)), 0)
+                       + ROW_NUMBER() OVER (PARTITION BY s.AcademicYearId, s.ClassId, s.SectionId ORDER BY TRY_CAST(s.RollNo AS INT), s.FullName) AS NewRoll
+                FROM Students s
+                WHERE s.Status = 'Active' AND ISNULL(s.BatchId, 0) <> @B AND s.ClassId IS NOT NULL AND s.SectionId IS NOT NULL
+                  AND s.StudentId IN ({names})
+            )
+            UPDATE s SET s.BatchId = @B, s.RollNo = ISNULL(CAST(m.NewRoll AS NVARCHAR(20)), s.RollNo)
+            FROM Students s LEFT JOIN moved m ON m.StudentId = s.StudentId
+            WHERE s.Status = 'Active' AND s.StudentId IN ({names})", p);
     }
 
     /// <summary>Sets (or clears, with null) the photo. sp_SaveStudent uses ISNULL(@pic, old), so it can never clear one.</summary>
@@ -115,31 +129,35 @@ public class StudentRepo(CommonConnectivity db)
     /// <summary>StudentId -> (when, who) of every deleted student whose deletion was recorded.</summary>
     public Dictionary<int, (DateTime? at, string? by)> GetDeletedInfo() => ActionAudit.DeletedInfo(db, "student");
 
-    /// <summary>True when another ACTIVE student of the same Class + Medium (section) already has this roll number.</summary>
-    public bool RollNoTaken(int classId, int sectionId, string roll, int excludeStudentId)
+    // One roll list = the OTHER active students of the same academic year + Class + Medium (section) + Batch.
+    const string SameRollList = @"ClassId = @c AND SectionId = @s AND ISNULL(BatchId, 0) = @b AND ISNULL(AcademicYearId, 0) = @y
+              AND Status = 'Active' AND StudentId <> @id";
+
+    SqlCommand RollListCommand(SqlConnection c, string sql, Student s)
+    {
+        var cmd = new SqlCommand(sql, c);
+        cmd.Parameters.AddWithValue("@c", s.ClassId ?? 0);
+        cmd.Parameters.AddWithValue("@s", s.SectionId ?? 0);
+        cmd.Parameters.AddWithValue("@b", s.BatchId ?? 0);
+        cmd.Parameters.AddWithValue("@y", s.AcademicYearId ?? 0);
+        cmd.Parameters.AddWithValue("@id", s.StudentId);
+        return cmd;
+    }
+
+    /// <summary>True when another student of the same roll list already has this roll number.</summary>
+    public bool RollNoTaken(Student s, string roll)
     {
         using var c = db.Open();
-        using var cmd = new SqlCommand(@"
-            SELECT COUNT(*) FROM Students
-            WHERE ClassId = @c AND SectionId = @s AND Status = 'Active' AND StudentId <> @id
-              AND LTRIM(RTRIM(RollNo)) = @r", c);
-        cmd.Parameters.AddWithValue("@c", classId);
-        cmd.Parameters.AddWithValue("@s", sectionId);
-        cmd.Parameters.AddWithValue("@id", excludeStudentId);
+        using var cmd = RollListCommand(c, $"SELECT COUNT(*) FROM Students WHERE {SameRollList} AND LTRIM(RTRIM(RollNo)) = @r", s);
         cmd.Parameters.AddWithValue("@r", roll);
         return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
     }
 
-    /// <summary>Next free roll number of a Class + Medium: highest existing numeric roll + 1 (never repeats one in use).</summary>
-    public int NextRollNo(int classId, int sectionId, int excludeStudentId)
+    /// <summary>Next free roll number of the student's roll list: highest existing numeric roll + 1 (never repeats one in use).</summary>
+    public int NextRollNo(Student s)
     {
         using var c = db.Open();
-        using var cmd = new SqlCommand(@"
-            SELECT ISNULL(MAX(TRY_CAST(LTRIM(RTRIM(RollNo)) AS INT)), 0) + 1 FROM Students
-            WHERE ClassId = @c AND SectionId = @s AND Status = 'Active' AND StudentId <> @id", c);
-        cmd.Parameters.AddWithValue("@c", classId);
-        cmd.Parameters.AddWithValue("@s", sectionId);
-        cmd.Parameters.AddWithValue("@id", excludeStudentId);
+        using var cmd = RollListCommand(c, $"SELECT ISNULL(MAX(TRY_CAST(LTRIM(RTRIM(RollNo)) AS INT)), 0) + 1 FROM Students WHERE {SameRollList}", s);
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
 

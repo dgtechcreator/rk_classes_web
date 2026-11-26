@@ -100,6 +100,21 @@ public class ActivityNotifier(ActivityRepo repo, NotificationService staffNotifs
                 $"Fee balance of ₹{balance:N0} is pending for {Name(studentId)}. Please pay at the earliest.", $"feedue:{date:yyyyMMdd}", null);
         });
 
+    /// <summary>The automatic reminder (on the student's due date, or the monthly one).</summary>
+    public void FeeAutoReminder(FeeReminderItem item, int dueDay, DateTime today)
+        => Safe(nameof(FeeAutoReminder), () =>
+        {
+            var name = Name(item.StudentId);
+            var (title, msg) = item.DueDate is { } due
+                ? (due.Date == today.Date ? "Fee due today" : "Fee due",
+                   $"Fee due date {(due.Date == today.Date ? "is today" : "was")} ({Day(due)}): balance of ₹{item.Balance:N0} is pending for {name}. Please pay at the earliest.")
+                : ("Fee reminder",
+                   $"Fee balance of ₹{item.Balance:N0} is pending for {name}. Fees are due on the {Ordinal(dueDay)} of the month - please pay at the earliest.");
+            repo.Upsert(item.StudentId, ActivityType.Fee, title, msg, item.Key, null);
+        });
+
+    static string Ordinal(int n) => n + ((n % 100 is 11 or 12 or 13) ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
     // ── study follow-up (oral tests, calls about studies) ───────────────────────────────────
 
     static string StudyKey(int followupId) => $"study:{followupId}";
@@ -136,6 +151,18 @@ public class ActivityNotifier(ActivityRepo repo, NotificationService staffNotifs
             repo.Upsert(f.StudentId, ActivityType.Study, "Study follow-up",
                 $"About {name}'s {about}: {(f.Notes ?? "").Trim().TrimEnd('.', '!')}.{next}", StudyKey(f.FollowupId), f.FollowupId);
         });
+
+    /// <summary>An oral test message typed or chosen by the staff. Each send is its own notification. False if it failed.</summary>
+    public bool StudyMessage(int studentId, string message, string sendId)
+    {
+        var ok = false;
+        Safe(nameof(StudyMessage), () =>
+        {
+            repo.Upsert(studentId, ActivityType.Study, "Oral test message", message, $"studymsg:{sendId}", null);
+            ok = true;
+        });
+        return ok;
+    }
 
     /// <summary>A deleted follow-up is taken back from the parent's notifications.</summary>
     public void StudyFollowupRemoved(int studentId, int followupId)

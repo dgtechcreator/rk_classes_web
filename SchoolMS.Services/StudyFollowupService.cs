@@ -138,5 +138,30 @@ public class StudyFollowupService(StudyFollowupRepo repo, ActivityNotifier notif
         return null;
     }
 
+    /// <summary>The batch-wise list: every active student with their follow-up figures (all time) and newest oral test.</summary>
+    public List<(StudyStudentCard Student, List<StudyFollowup> History)> BatchStudents()
+    {
+        var all = repo.Query(null, null, null, null, null).GroupBy(x => x.StudentId).ToDictionary(g => g.Key, g => g.ToList());   // newest first
+        return repo.GetActiveStudents().Select(s => (s, all.TryGetValue(s.StudentId, out var h) ? h : new List<StudyFollowup>())).ToList();
+    }
+
+    public const int MaxMessageLength = 1000;
+
+    /// <summary>A message (common template or typed by hand, already filled in per student) sent to the parents as an app
+    /// notification. Only active students of the current year can be sent to.</summary>
+    public (string? error, int sent) SendMessage(IReadOnlyList<(int StudentId, string Message)> messages)
+    {
+        if (messages.Count == 0) return ("Choose at least one student.", 0);
+        if (messages.Count > 1000) return ("Send to at most 1000 students at a time.", 0);
+        if (messages.Any(m => string.IsNullOrWhiteSpace(m.Message))) return ("Write the message.", 0);
+        if (messages.Any(m => m.Message.Trim().Length > MaxMessageLength)) return ($"The message can be at most {MaxMessageLength} characters.", 0);
+        var active = repo.GetActiveStudents().Select(s => s.StudentId).ToHashSet();
+        var batch = DateTime.Now.ToString("yyyyMMddHHmmss");
+        int sent = 0;
+        foreach (var m in messages.DistinctBy(m => m.StudentId).Where(m => active.Contains(m.StudentId)))
+            if (notify.StudyMessage(m.StudentId, m.Message.Trim(), batch)) sent++;
+        return sent == 0 ? ("The message could not be sent.", 0) : (null, sent);
+    }
+
     public void EnsureSchema() => repo.EnsureSchema();
 }

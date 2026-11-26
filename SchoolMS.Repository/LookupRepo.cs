@@ -76,12 +76,12 @@ public class LookupRepo(CommonConnectivity db)
         stats.AbsentToday = att.A;
         stats.TotalFaculty = db.Sql("SELECT COUNT(*) AS C FROM Faculty WHERE Status = 'Active'", r => G.G<int>(r, "C")).FirstOrDefault();
 
-        // "Fees This Month" and "Total Students" follow the Current academic year in C# too: a database that has not had
-        // SQL/69 yet still runs the old procedure, which added up the receipts / students of EVERY year - so switching
-        // the Current year changed nothing on the card, and the card disagreed with the list it opens.
+        // "Total Students" follows the Current academic year in C# too (a database that has not had SQL/69 yet still runs
+        // the old procedure). "Fees This Month" is the money received this month: every receipt that is not deleted, also of
+        // students who have since left - the same rule as the list the card opens (FeesRepo.GetPaymentsThisMonth).
         var cur = db.Sql($@"
-            SELECT (SELECT ISNULL(SUM(fp.NetAmount), 0) FROM FeePayments fp JOIN Students s ON s.StudentId = fp.StudentId
-                    WHERE fp.IsDeleted = 0 AND s.Status = 'Active' AND s.AcademicYearId = {CurrentYear.Id}
+            SELECT (SELECT ISNULL(SUM(fp.NetAmount), 0) FROM FeePayments fp
+                    WHERE fp.IsDeleted = 0
                       AND MONTH(fp.PaymentDate) = MONTH(GETDATE()) AND YEAR(fp.PaymentDate) = YEAR(GETDATE())) AS Fees,
                    (SELECT COUNT(*) FROM Students WHERE Status = 'Active' AND AcademicYearId = {CurrentYear.Id}) AS Studs",
             r => (Fees: G.G<decimal>(r, "Fees"), Studs: G.G<int>(r, "Studs"))).FirstOrDefault();

@@ -1,5 +1,6 @@
 -- ============================================================================
 -- 80_RollNumbers.sql
+-- REPLACED by 83_RollNumbersPerBatch.sql (roll numbers are now per Class + Medium + Batch). Do not run again.
 -- Roll No = a simple per-batch number (1, 2, 3 ...) inside one Class + Medium
 -- (Students.ClassId + SectionId). It is NOT the admission number (RKC-2026-0333 stays as it is).
 -- Only Students.RollNo is changed. Admission no, fees, marks and attendance are not touched.

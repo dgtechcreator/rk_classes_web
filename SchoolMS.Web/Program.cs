@@ -189,6 +189,10 @@ builder.Services.AddScoped<TeacherAccountLinker>();
 builder.Services.AddScoped<ClassRepService>();
 builder.Services.AddScoped<StaffNameService>();
 builder.Services.AddScoped<DeletedRecordsService>();
+builder.Services.AddScoped<FeeReminderRepo>();
+builder.Services.AddScoped<FeeReminderService>();
+// automatic fee reminder to parents (due date + the 5th of the month); live site only
+builder.Services.AddHostedService<SchoolMS.Web.Utils.FeeReminderWorker>();
 
 var app = builder.Build();
 

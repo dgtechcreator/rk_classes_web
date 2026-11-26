@@ -41,13 +41,31 @@ public class DashboardController(LookupService lookup, AttendanceService attSvc,
     // Payments behind the "Fees This Month" card — same rule as the card (payment date in this month,
     // deleted receipts excluded). Admin only, like the dashboard itself.
     [HttpGet]
-    public IActionResult FeesThisMonth()
+    public IActionResult FeesThisMonth(string? ym = null)
     {
         if (HttpContext.Session.GetInt32("RoleId") != 1)
             return RedirectToAction("AccessDenied", "Home");
-        var payments = feesSvc.GetPaymentsThisMonth();
-        return View(payments);
+        var month = MonthOf(ym);
+        ViewBag.Month = month;
+        return View(feesSvc.GetPaymentsOfMonth(month.Year, month.Month));
     }
+
+    /// <summary>Excel of the month on screen.</summary>
+    [HttpGet]
+    public IActionResult ExportFeesMonth(string? ym = null)
+    {
+        if (HttpContext.Session.GetInt32("RoleId") != 1)
+            return RedirectToAction("AccessDenied", "Home");
+        var month = MonthOf(ym);
+        var f = SchoolMS.Web.Utils.FinanceExports.MonthFees(feesSvc, month.Year, month.Month, null, null, null);
+        return File(f.Bytes, SchoolMS.Web.Utils.XlsxWriter.ContentType, f.Name);
+    }
+
+    // "yyyy-MM", the current month when blank or unreadable.
+    static DateTime MonthOf(string? ym)
+        => DateTime.TryParseExact((ym ?? "") + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+               System.Globalization.DateTimeStyles.None, out var m) && m.Year >= 2000
+           ? m : new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 
     [HttpGet]
     public IActionResult GetAbsentStudents()

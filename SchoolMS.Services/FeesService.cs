@@ -26,6 +26,7 @@ public class FeesService(FeesRepo repo, ActivityNotifier? notify = null)
     /// Discount agreed at admission; every fee total = fee + charges - (payment discounts + this) - paid.
     public decimal GetAgreedDiscount(int sid) => repo.GetAgreedDiscount(sid);
     public List<FeePayment> GetPaymentsThisMonth() => repo.GetPaymentsThisMonth();
+    public List<FeePayment> GetPaymentsOfMonth(int year, int month) => repo.GetPaymentsOfMonth(year, month);
     public List<FinanceStudentRow> GetFinanceStudents(string? className, string? batchName, string? sectionName = null, bool anyBatch = false)
         => repo.GetFinanceStudents(className, batchName, sectionName, anyBatch);
     /// Sets the student's total additional charges to [target] by rewriting the "Additional Charges" part of the

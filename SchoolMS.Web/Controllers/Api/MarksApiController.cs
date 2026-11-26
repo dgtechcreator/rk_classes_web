@@ -178,13 +178,15 @@ public class MarksApiController(MarksService svc, LookupService lookup, MastersS
 
     [HttpGet("top-students")]
     [ApiRequirePermission("marks_topstudents")]
-    public IActionResult TopStudents(int? yearId, int? classId, int? sectionId)
+    public IActionResult TopStudents(int? yearId, int? classId, int? sectionId, string? basis = null)
     {
         yearId ??= lookup.GetCurrentYearId();
+        // "batch" = out of the papers of the student's batch; anything else = out of every paper of the class
+        var batchBasis = string.Equals(basis, "batch", StringComparison.OrdinalIgnoreCase);
 
         var raw = svc.GetStudentRankings(yearId, classId, sectionId);
-        // Overall + class-wise use full-class denominators (missed papers count as 0), see MarksRepo.GetOverallRankings.
-        var overallRows = svc.GetOverallRankings(yearId, classId, sectionId);
+        // Overall + class-wise: a missed paper counts 0 against the chosen basis.
+        var overallRows = svc.GetOverallRankings(yearId, classId, sectionId, batchBasis);
 
         var overallTop5 = overallRows
             .GroupBy(x => x.StudentId)
@@ -247,9 +249,9 @@ public class MarksApiController(MarksService svc, LookupService lookup, MastersS
                       .ToList()
             );
 
-        var subjectRaw = svc.GetSubjectWiseRankings(yearId, classId, sectionId);
+        var subjectRaw = svc.GetSubjectWiseRankings(yearId, classId, sectionId, batchBasis);
         var subjectwiseTop5 = subjectRaw
-            .GroupBy(x => x.SubjectName ?? "")
+            .GroupBy(x => (x.SubjectName ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 g => g.Key,
                 g => g.OrderByDescending(x => x.Percentage)
@@ -275,11 +277,47 @@ public class MarksApiController(MarksService svc, LookupService lookup, MastersS
             yearId,
             classId,
             sectionId,
+            basis = batchBasis ? "batch" : "class",
             overallTop5,
             classwiseTop5,
             testwiseTop5,
             subjectwiseTop5,
             examSubjectMap,
+        });
+    }
+
+    /// <summary>Class-wise test report, first screen: every class + medium with its students, papers and average.</summary>
+    [HttpGet("class-reports")]
+    [ApiRequirePermission("marks_report")]
+    public IActionResult ClassReports(int? yearId)
+    {
+        yearId ??= lookup.GetCurrentYearId();
+        return Ok(new {
+            yearId,
+            classes = svc.GetClassReportList(yearId ?? 0).Select(x => new {
+                classId = x.Group.ClassId, className = x.Group.ClassName, sectionId = x.Group.SectionId, sectionName = x.Group.SectionName,
+                students = x.Students, papers = x.Papers, appeared = x.Appeared, average = x.Average,
+            }),
+        });
+    }
+
+    /// <summary>The complete report of one class + medium: all papers and all students with their marks in each.</summary>
+    [HttpGet("class-report")]
+    [ApiRequirePermission("marks_report")]
+    public IActionResult ClassReport(int classId, int sectionId, int? yearId)
+    {
+        yearId ??= lookup.GetCurrentYearId();
+        var report = svc.GetClassReport(yearId ?? 0, classId, sectionId);
+        return Ok(new {
+            papers = report.Papers.Select(p => new {
+                key = p.Key, examName = p.ExamName, subjectName = p.SubjectName, testDate = p.TestDate?.ToString("yyyy-MM-dd"),
+                maxMarks = p.MaxMarks, appeared = p.Appeared, absent = p.Absent, average = p.Average, highest = p.Highest, topper = p.Topper,
+            }),
+            students = report.Students.Select(r => new {
+                studentId = r.Student.StudentId, fullName = r.Student.FullName, admissionNo = r.Student.AdmissionNo, rollNo = r.Student.RollNo,
+                batchName = r.Student.BatchName, obtained = r.Obtained, outOf = r.OutOf, percentage = r.Percentage,
+                given = r.Given, missed = r.Missed, rank = r.Rank, marks = r.Marks, counted = r.Counted,
+            }),
         });
     }
 

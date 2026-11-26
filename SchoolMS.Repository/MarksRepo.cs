@@ -188,6 +188,30 @@ public class MarksRepo(CommonConnectivity db)
         return list;
     }
 
+    /// <summary>Active students of an academic year (optionally one class + medium) for the class-wise test report -
+    /// including those without any marks yet.</summary>
+    public List<ReportStudent> GetReportStudents(int yearId, int? classId, int? sectionId)
+        => db.SqlP(@"
+            SELECT s.StudentId, s.FullName, s.AdmissionNo, s.RollNo,
+                   s.ClassId, LTRIM(RTRIM(ISNULL(c.ClassName,''))) AS ClassName,
+                   ISNULL(s.SectionId, 0) AS SectionId, LTRIM(RTRIM(ISNULL(sec.SectionName,''))) AS SectionName,
+                   LTRIM(RTRIM(ISNULL(b.BatchName,''))) AS BatchName
+            FROM Students s
+            INNER JOIN Classes c   ON c.ClassId     = s.ClassId
+            LEFT  JOIN Sections sec ON sec.SectionId = s.SectionId
+            LEFT  JOIN Batches  b   ON b.BatchId     = s.BatchId
+            WHERE s.Status = 'Active' AND s.AcademicYearId = @Y
+              AND (@C IS NULL OR s.ClassId = @C) AND (@S IS NULL OR ISNULL(s.SectionId, 0) = @S)
+            ORDER BY c.OrderNo, sec.SectionName, s.FullName",
+            new() { { "@Y", yearId }, { "@C", classId }, { "@S", sectionId } },
+            r => new ReportStudent {
+                StudentId = G.G<int>(r, "StudentId"), FullName = r.StudentName(db) ?? "",
+                AdmissionNo = G.G<string>(r, "AdmissionNo") ?? "", RollNo = G.G<string>(r, "RollNo") ?? "",
+                ClassId = G.G<int>(r, "ClassId"), ClassName = G.G<string>(r, "ClassName") ?? "",
+                SectionId = G.G<int>(r, "SectionId"), SectionName = G.G<string>(r, "SectionName") ?? "",
+                BatchName = G.G<string>(r, "BatchName") ?? "",
+            });
+
     // All marks for a single student across all exams — used in 360 Profile view
     public List<TestMark> GetStudentAllMarks(int studentId)
     {

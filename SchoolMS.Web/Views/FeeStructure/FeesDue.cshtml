@@ -24,13 +24,13 @@
 @* ── Summary strip ──────────────────────────────────────────── *@
 @if (Model.Any())
 {
-  var totalAmt  = Model.Sum(f => f.Amount);
-  var totalPaid = Model.Sum(f => f.PaidAmount);
-  var totalBal  = Model.Sum(f => f.BalanceAmount);
+  decimal billed = ViewBag.SumBilled, discount = ViewBag.SumDiscount, totalPaid = ViewBag.SumPaid, totalBal = ViewBag.SumBalance;
+  var totalAmt = billed - discount;
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px;" class="fees-kpi-strip">
     <div class="card" style="padding:14px 16px;border-top:3.5px solid var(--p);">
-      <div style="font-size:10px;font-weight:800;color:var(--mu);text-transform:uppercase;letter-spacing:.5px;">Total Billed</div>
+      <div style="font-size:10px;font-weight:800;color:var(--mu);text-transform:uppercase;letter-spacing:.5px;">Total (after discount)</div>
       <div style="font-size:20px;font-weight:800;color:var(--txt);">₹@totalAmt.ToString("N0")</div>
+      @if (discount > 0) { <div style="font-size:11px;color:var(--mu);">Fee ₹@billed.ToString("N0") − discount ₹@discount.ToString("N0")</div> }
     </div>
     <div class="card" style="padding:14px 16px;border-top:3.5px solid var(--ok);">
       <div style="font-size:10px;font-weight:800;color:var(--mu);text-transform:uppercase;letter-spacing:.5px;">Collected</div>
@@ -42,7 +42,7 @@
     </div>
     <div class="card" style="padding:14px 16px;border-top:3.5px solid var(--warn);">
       <div style="font-size:10px;font-weight:800;color:var(--mu);text-transform:uppercase;letter-spacing:.5px;">Overdue</div>
-      <div style="font-size:20px;font-weight:800;color:var(--warn);">@Model.Count(f=>f.Status=="Pending" && f.DueDate<DateTime.Today)</div>
+      <div style="font-size:20px;font-weight:800;color:var(--warn);">@ViewBag.Overdue</div>
     </div>
   </div>
 }
@@ -73,6 +73,7 @@
   </select>
   <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search"></i> Filter</button>
   <a href="/FeeStructure/FeesDue" class="btn btn-outline btn-sm"><i class="fas fa-times"></i> Clear</a>
+  <a href="/FeeStructure/ExportFeesDue?yearId=@ViewBag.YearId&classId=@ViewBag.ClassId&sectionId=@ViewBag.SectionId&feeTypeId=@ViewBag.FeeTypeId&status=@ViewBag.Status" class="btn btn-sm" style="background:#16a34a;color:#fff;border:none;"><i class="fas fa-file-excel"></i> Download Excel</a>
 </div>
 </form>
 
@@ -94,7 +95,7 @@
         <tr>
           <th>Student</th><th>Std / Medium/Stream</th><th>Fee Type</th>
           <th>Month</th><th>Due Date</th>
-          <th>Billed</th><th>Paid</th><th>Balance</th>
+          <th>Billed</th><th>Discount</th><th>Paid</th><th>Balance</th>
           <th>Status</th><th></th>
         </tr>
       </thead>
@@ -117,7 +118,10 @@
               @if(isOverdue){<text> ⚠️</text>}
             </span>
           </td>
-          <td style="font-weight:700;">₹@f.Amount.ToString("N0")</td>
+          <td style="font-weight:700;">₹@((f.Amount + f.AdditionalFees).ToString("N0"))
+            @if (f.AdditionalFees > 0) { <div style="font-size:11px;font-weight:400;" class="text-mu">incl. ₹@f.AdditionalFees.ToString("N0") charges</div> }
+          </td>
+          <td class="text-mu">₹@f.Discount.ToString("N0")</td>
           <td style="color:var(--ok);font-weight:700;">₹@f.PaidAmount.ToString("N0")</td>
           <td style="font-weight:800;color:@balClr;">₹@f.BalanceAmount.ToString("N0")</td>
           <td>

@@ -86,15 +86,48 @@ public class FeeStructureRepo(CommonConnectivity db)
     public List<StudentFee> GetStudentFees(int studentId)
         => db.Read("sp_GetStudentFees", new() { {"@StudentId",studentId} }, MapStudentFee);
 
-    public (List<StudentFee> data, int total) GetFeesDue(int? yearId, int? cls, int? sec, int? ft, string? status, int pg, int ps)
+    /// <summary>The Fees Due ledger: every active fee entry (all years) of the active students of the class / medium, with
+    /// Paid / Discount / Balance / Status worked out from the receipts (see <see cref="FeeLedger"/>). Year, fee type and
+    /// status are filtered by the caller, after the money has been spread over all of a student's entries.</summary>
+    public List<StudentFee> GetLedger(int? cls, int? sec)
     {
-        var op = new SqlParameter("@TotalCount", System.Data.SqlDbType.Int)
-                 { Direction = System.Data.ParameterDirection.Output };
-        var data = db.ReadPaged("sp_GetFeesDue", new() {
-            {"@AcademicYearId",yearId}, {"@ClassId",cls}, {"@SectionId",sec},
-            {"@FeeTypeId",ft}, {"@Status",status}, {"@PageNo",pg}, {"@PageSize",ps}
-        }, MapStudentFee, op);
-        return (data, op.Value is DBNull ? 0 : Convert.ToInt32(op.Value));
+        const string who = @" s.Status = 'Active' AND (@C IS NULL OR s.ClassId = @C) AND (@S IS NULL OR s.SectionId = @S) ";
+        Dictionary<string, object?> P() => new() { { "@C", cls }, { "@S", sec } };
+
+        var entries = db.SqlP(@"
+            SELECT sf.*, ft.TypeName AS FeeTypeName, ay.YearName, s.FullName AS StudentName, s.AdmissionNo, s.RollNo,
+                   c.ClassName, sc.SectionName
+            FROM StudentFees sf
+            JOIN Students s ON s.StudentId = sf.StudentId
+            LEFT JOIN FeeTypes ft      ON ft.FeeTypeId = sf.FeeTypeId
+            LEFT JOIN AcademicYears ay ON ay.YearId    = sf.AcademicYearId
+            LEFT JOIN Classes c        ON c.ClassId    = s.ClassId
+            LEFT JOIN Sections sc      ON sc.SectionId = s.SectionId
+            WHERE sf.IsActive = 1 AND" + who + @"
+            ORDER BY sf.StudentId, TRY_CAST(LEFT(LTRIM(ay.YearName), 4) AS INT), sf.DueDate, sf.StudentFeeId", P(), MapStudentFee);
+
+        var money = db.SqlP(@"
+            SELECT s.StudentId,
+                   ISNULL((SELECT SUM(fp.Amount)   FROM FeePayments fp WHERE fp.StudentId = s.StudentId AND fp.IsDeleted = 0), 0) AS Received,
+                   ISNULL((SELECT SUM(fp.Discount) FROM FeePayments fp WHERE fp.StudentId = s.StudentId AND fp.IsDeleted = 0), 0)
+                     + ISNULL(s.AgreedDiscount, 0) AS Discount
+            FROM Students s WHERE" + who, P(),
+            r => (Id: G.G<int>(r, "StudentId"), Received: G.G<decimal>(r, "Received"), Discount: G.G<decimal>(r, "Discount")))
+            .ToDictionary(x => x.Id);
+
+        // Additional charges typed on receipts are part of the fee (same rule as Finance and the Pay page).
+        var charges = db.SqlP(@"
+            SELECT fp.StudentId, fp.Remarks FROM FeePayments fp JOIN Students s ON s.StudentId = fp.StudentId
+            WHERE fp.IsDeleted = 0 AND fp.Remarks LIKE '%Additional Charges:%' AND" + who, P(),
+            r => (Id: G.G<int>(r, "StudentId"), Amount: AdditionalCharges.Parse(G.G<string>(r, "Remarks"))))
+            .GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+        foreach (var group in entries.GroupBy(e => e.StudentId))
+        {
+            money.TryGetValue(group.Key, out var m);
+            FeeLedger.Apply(group.ToList(), m.Received, m.Discount, charges.GetValueOrDefault(group.Key));
+        }
+        return entries;
     }
 
     public int CollectFee(int studentFeeId, decimal paid, decimal disc, decimal fine,

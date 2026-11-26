@@ -190,9 +190,12 @@ public class MarksController(MarksService svc, LookupService lookup, MastersServ
         }
     }
 
-    public IActionResult TopStudents(int? yearId, int? classId, int? sectionId)
+    public IActionResult TopStudents(int? yearId, int? classId, int? sectionId, string? basis = null)
     {
         yearId ??= lookup.GetCurrentYearId();
+        // "batch" = out of the papers of the student's batch; anything else = out of every paper of the class
+        var batchBasis = string.Equals(basis, "batch", StringComparison.OrdinalIgnoreCase);
+        ViewBag.Basis = batchBasis ? "batch" : "class";
         var years    = lookup.GetYears();
         var classes  = lookup.GetClasses();
         var sections = lookup.GetSections();
@@ -200,8 +203,8 @@ public class MarksController(MarksService svc, LookupService lookup, MastersServ
         // Fetch raw per-student per-exam aggregates
         var raw = svc.GetStudentRankings(yearId, classId, sectionId);
 
-        // Overall + class-wise use full-class denominators (missed papers count as 0), see MarksRepo.GetOverallRankings.
-        var overallRows = svc.GetOverallRankings(yearId, classId, sectionId);
+        // Overall + class-wise: a missed paper counts 0 against the chosen basis.
+        var overallRows = svc.GetOverallRankings(yearId, classId, sectionId, batchBasis);
 
         // ── 1. Overall Top 5 (all exams combined) ──────────────────────
         var overallTop5 = overallRows
@@ -268,9 +271,9 @@ public class MarksController(MarksService svc, LookupService lookup, MastersServ
             );
 
         // ── 4. Subject-wise Top 5 (per subject, top 5 students) ────────
-        var subjectRaw     = svc.GetSubjectWiseRankings(yearId, classId, sectionId);
+        var subjectRaw     = svc.GetSubjectWiseRankings(yearId, classId, sectionId, batchBasis);
         var subjectwiseTop5 = subjectRaw
-            .GroupBy(x => x.SubjectName ?? "")
+            .GroupBy(x => (x.SubjectName ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 g => g.Key,
                 g => g.OrderByDescending(x => x.Percentage)

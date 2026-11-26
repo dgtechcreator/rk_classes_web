@@ -15,6 +15,8 @@
     var examSubjectMap  = (Dictionary<string, Dictionary<int, List<TestMark>>>)ViewBag.ExamSubjectMap;
 
     bool hasData = overallTop5.Any() || classwiseTop5.Any() || testwiseTop5.Any() || subjectwiseTop5.Any();
+    string basis = (string)ViewBag.Basis;
+    string BasisUrl(string b) => $"/Marks/TopStudents?yearId={yearId}&classId={classId}&sectionId={sectionId}&basis={b}";
 }
 
 <style>
@@ -90,6 +92,24 @@
 .subj-chip { background:#eff6ff; border:1px solid #bfdbfe; border-radius:5px; padding:2px 7px; font-size:11px; white-space:nowrap; display:inline-block; margin:2px; }
 .tp-empty { text-align:center; padding:50px 20px; color:#666; }
 .tp-empty .ico { font-size:40px; margin-bottom:10px; }
+.basis { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:0 0 18px; }
+.basis-lbl { font-size:12px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:.5px; }
+.basis-group { display:grid; grid-template-columns:1fr 1fr; gap:4px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:5px; box-shadow:0 2px 10px rgba(15,23,42,.05); width:100%; max-width:540px; }
+.basis-opt { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:12px; color:#0f172a; text-decoration:none; transition:background .15s; }
+.basis-opt:hover { background:#eff6ff; color:#0f172a; text-decoration:none; }
+.basis-ico { flex:0 0 34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:#dbeafe; color:#2563eb; }
+.basis-opt b { display:block; font-size:13.5px; line-height:1.25; }
+.basis-opt small { display:block; font-size:11px; color:#64748b; line-height:1.3; }
+.basis-opt.on, .basis-opt.on:hover { background:linear-gradient(135deg,#1d4ed8,#3b82f6); color:#fff; box-shadow:0 4px 12px rgba(37,99,235,.28); }
+.basis-opt.on .basis-ico { background:rgba(255,255,255,.2); color:#fff; }
+.basis-opt.on small { color:rgba(255,255,255,.85); }
+@@media (max-width:480px) { .basis-opt { padding:8px; gap:8px; } .basis-ico { flex-basis:28px; height:28px; } }
+.subj-pick { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 18px; }
+.subj-pill { display:inline-flex; align-items:center; gap:6px; border:1px solid #e2e8f0; background:#fff; color:#0f172a; border-radius:999px; padding:7px 15px; font-size:12.5px; font-weight:700; cursor:pointer; transition:background .15s; }
+.subj-pill i { color:#2563eb; font-size:11px; }
+.subj-pill:hover { background:#eff6ff; }
+.subj-pill.on { background:linear-gradient(135deg,#1d4ed8,#3b82f6); border-color:transparent; color:#fff; box-shadow:0 4px 12px rgba(37,99,235,.25); }
+.subj-pill.on i { color:#fff; }
 </style>
 
 <div class="tp-wrap">
@@ -101,6 +121,7 @@
   <div class="tp-panel">
     <div class="tp-panel-title">Filter</div>
     <form method="get" action="/Marks/TopStudents">
+      <input type="hidden" name="basis" value="@basis"/>
       <div class="tp-filter-row">
         <div class="tp-field">
           <label>Academic Year</label>
@@ -138,6 +159,21 @@
         </div>
       </div>
     </form>
+  </div>
+
+  <!-- What the percentage is out of (a single test's ranking is the same either way) -->
+  <div class="basis">
+    <span class="basis-lbl">Percentage based on</span>
+    <div class="basis-group">
+      <a class="basis-opt @(basis == "class" ? "on" : "")" href="@BasisUrl("class")" onclick="keepTab(this)">
+        <span class="basis-ico"><i class="fas fa-layer-group"></i></span>
+        <span><b>Class total</b><small>All tests of the class</small></span>
+      </a>
+      <a class="basis-opt @(basis == "batch" ? "on" : "")" href="@BasisUrl("batch")" onclick="keepTab(this)">
+        <span class="basis-ico"><i class="fas fa-users"></i></span>
+        <span><b>Batch tests</b><small>Tests of the student's batch</small></span>
+      </a>
+    </div>
   </div>
 
   @if (!hasData)
@@ -285,10 +321,17 @@
       }
       else
       {
-        foreach(var subj in subjectwiseTop5.OrderBy(x => x.Key))
+        <div class="subj-pick">
+          <button type="button" class="subj-pill on" data-subject="" onclick="pickSubject(this)"><i class="fas fa-th-large"></i> All subjects</button>
+          @foreach(var name in subjectwiseTop5.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+          {
+            <button type="button" class="subj-pill" data-subject="@name" onclick="pickSubject(this)"><i class="fas fa-book"></i> @name</button>
+          }
+        </div>
+        foreach(var subj in subjectwiseTop5.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-          <div class="tw-section">
-            <div class="tw-subj-label"><i class="fas fa-book"></i> @subj.Key</div>
+          <div class="tw-section" data-subject="@subj.Key">
+            <div class="tw-subj-label"><i class="fas fa-book"></i> @subj.Key — Top 5</div>
             <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
             <table class="tw-table">
               <thead>
@@ -331,6 +374,26 @@ function showTab(name, btn) {
   document.querySelectorAll('.tp-tab').forEach(el => el.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
   btn.classList.add('active');
+  history.replaceState(null, '', location.pathname + location.search + '#' + name);
 }
+// Switching the percentage basis reloads the page: stay on the tab that is open.
+function keepTab(link) { link.href = link.href.split('#')[0] + location.hash; }
+// Subject-wise tab: one subject's Top 5, or all of them. The choice is kept in the address (#subjectwise/History).
+function pickSubject(pill) {
+  const subject = pill.dataset.subject;
+  document.querySelectorAll('.subj-pill').forEach(p => p.classList.toggle('on', p === pill));
+  document.querySelectorAll('#tab-subjectwise .tw-section').forEach(s => s.style.display = !subject || s.dataset.subject === subject ? '' : 'none');
+  history.replaceState(null, '', location.pathname + location.search + '#subjectwise' + (subject ? '/' + encodeURIComponent(subject) : ''));
+}
+// Choosing another class / year also keeps the open tab and subject.
+document.querySelector('.tp-panel form').addEventListener('submit', function () { this.action = '/Marks/TopStudents' + location.hash; });
+(function () {
+  const [name, subject] = location.hash.slice(1).split('/');
+  const btn = name && [...document.querySelectorAll('.tp-tab')].find(b => (b.getAttribute('onclick') || '').includes("'" + name + "'"));
+  if (!btn) return;
+  showTab(name, btn);
+  const pill = subject && [...document.querySelectorAll('.subj-pill')].find(p => p.dataset.subject === decodeURIComponent(subject));
+  if (pill) pickSubject(pill);
+})();
 </script>
 }

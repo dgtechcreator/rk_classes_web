@@ -148,6 +148,28 @@ IF NOT EXISTS (SELECT 1 FROM Modules WHERE ModuleKey = 'study_followup')
                 ClassName = G.G<string>(r, "ClassName") ?? "", SectionName = G.G<string>(r, "SectionName") ?? "", BatchName = G.G<string>(r, "BatchName") ?? "",
             }).FirstOrDefault();
 
+    /// <summary>Every active student of the current academic year with class / medium / batch and phone numbers (the
+    /// batch-wise follow-up list, which also shows students nobody has followed up yet).</summary>
+    public List<StudyStudentCard> GetActiveStudents()
+        => db.Sql(@"
+            SELECT s.StudentId, s.FullName, s.FatherName, s.MotherName, s.AdmissionNo,
+                   ISNULL(s.Phone,'') AS Phone, ISNULL(s.FatherPhone,'') AS FatherPhone, ISNULL(s.MotherPhone,'') AS MotherPhone,
+                   LTRIM(RTRIM(ISNULL(c.ClassName,''))) AS ClassName, LTRIM(RTRIM(ISNULL(sec.SectionName,''))) AS SectionName, LTRIM(RTRIM(ISNULL(b.BatchName,''))) AS BatchName
+            FROM Students s
+            LEFT JOIN Classes  c   ON c.ClassId = s.ClassId
+            LEFT JOIN Sections sec ON sec.SectionId = s.SectionId
+            LEFT JOIN Batches  b   ON b.BatchId = s.BatchId
+            WHERE s.Status = 'Active'
+              AND s.AcademicYearId = (SELECT TOP 1 YearId FROM AcademicYears WHERE IsCurrent = 1 ORDER BY YearId DESC)
+            ORDER BY c.OrderNo, sec.SectionName, s.FullName",
+            r => new StudyStudentCard {
+                StudentId = G.G<int>(r, "StudentId"),
+                FullName = StudentNameFormatter.Format(G.G<string>(r, "FullName"), G.G<string>(r, "FatherName"), G.G<string>(r, "MotherName")),
+                AdmissionNo = G.G<string>(r, "AdmissionNo") ?? "",
+                Phone = G.G<string>(r, "Phone") ?? "", FatherPhone = G.G<string>(r, "FatherPhone") ?? "", MotherPhone = G.G<string>(r, "MotherPhone") ?? "",
+                ClassName = G.G<string>(r, "ClassName") ?? "", SectionName = G.G<string>(r, "SectionName") ?? "", BatchName = G.G<string>(r, "BatchName") ?? "",
+            });
+
     /// <summary>Phones of many students at once (the "by student" summary).</summary>
     public Dictionary<int, StudyStudentCard> GetCards(IEnumerable<int> studentIds)
     {

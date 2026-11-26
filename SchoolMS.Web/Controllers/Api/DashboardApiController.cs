@@ -54,12 +54,16 @@ public class DashboardApiController(LookupService lookup, AttendanceService attS
     }
 
     // Payments behind the "Fees This Month" dashboard card — money data, so admin only like the card itself.
+    // Optional year + month show an older month; without them it is the current month (what the card adds up).
     [HttpGet("fees-this-month")]
-    public IActionResult FeesThisMonth()
+    public IActionResult FeesThisMonth([FromQuery] int? year = null, [FromQuery] int? month = null)
     {
         if (User.RoleId() != 1) return StatusCode(403, new { error = "Admin only." });
-        var payments = feesSvc.GetPaymentsThisMonth();
-        return Ok(new { payments, total = payments.Sum(p => p.NetAmount), count = payments.Count });
+        var y = year ?? DateTime.Today.Year;
+        var m = month ?? DateTime.Today.Month;
+        if (y < 2000 || y > 2100 || m < 1 || m > 12) return BadRequest(new { error = "Invalid month." });
+        var payments = year == null && month == null ? feesSvc.GetPaymentsThisMonth() : feesSvc.GetPaymentsOfMonth(y, m);
+        return Ok(new { year = y, month = m, payments, total = payments.Sum(p => p.NetAmount), count = payments.Count });
     }
 
     [HttpGet("absent-today")]

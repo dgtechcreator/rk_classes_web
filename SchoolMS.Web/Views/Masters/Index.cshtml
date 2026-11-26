@@ -680,6 +680,7 @@
             <option value="FeeReminder">Fee Reminder</option>
             <option value="Receipt">Receipt</option>
             <option value="Birthday">Birthday wish</option>
+            <option value="OralTest">Oral Test</option>
             <option value="General">General</option>
           </select>
         </div>
@@ -693,7 +694,7 @@
         </div>
         <div style="margin-bottom:14px;font-size:12px;color:var(--mu);">
           Insert:
-          @foreach (var ph in new[] { "{student}", "{class}", "{medium}", "{date}", "{school}", "{total}", "{paid}", "{balance}", "{receipt}", "{amount}" })
+          @foreach (var ph in new[] { "{student}", "{class}", "{medium}", "{date}", "{school}", "{total}", "{paid}", "{balance}", "{receipt}", "{amount}", "{subject}", "{topic}", "{result}", "{marks}" })
           {
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;margin:2px;" onclick="insertPlaceholder('@ph')">@ph</button>
           }
@@ -717,7 +718,7 @@
           {
             <tr>
               <td class="fw7">@t.Title</td>
-              <td><span class="badge b-blue">@(t.Category == "FeeReminder" ? "Fee Reminder" : t.Category)</span></td>
+              <td><span class="badge b-blue">@(t.Category == "FeeReminder" ? "Fee Reminder" : t.Category == "OralTest" ? "Oral Test" : t.Category)</span></td>
               <td style="max-width:340px;white-space:normal;font-size:12px;color:var(--mu);">@t.Body</td>
               <td>
                 <div class="df g8">

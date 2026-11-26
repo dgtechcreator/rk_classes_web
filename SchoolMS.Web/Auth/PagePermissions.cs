@@ -25,7 +25,7 @@ public class PagePermissionFilter : IActionFilter
             foreach (var a in actions) m[$"{controller}.{a}"] = rule;
         }
 
-        Add("Dashboard",    new("dashboard_view", false, "dashboard"), "Index", "GetPresentStudents", "FeesThisMonth", "GetAbsentStudents");
+        Add("Dashboard",    new("dashboard_view", false, "dashboard"), "Index", "GetPresentStudents", "FeesThisMonth", "ExportFeesMonth", "GetAbsentStudents");
 
         Add("Masters",      new("masters_view"), "Index", "AttendanceBatches", "GetStudentsForBatch", "EditAttendanceBatch");
         Add("Masters",      new("masters_view", true), "SaveMessageTemplate", "DeleteMessageTemplate", "SaveYear", "DeleteYear",
@@ -45,17 +45,17 @@ public class PagePermissionFilter : IActionFilter
         Add("Discontinued", new("discontinued_students"), "Index", "New", "Search", "Students", "Overview");
         Add("Discontinued", new("discontinued_students", true), "Save", "Revert");
 
-        Add("Fees",         new("fee_collection"), "Index", "Pay", "SavePay", "UpdateAdditionalCharges", "Summary", "SummaryJson");
+        Add("Fees",         new("fee_collection"), "Index", "Pay", "SavePay", "UpdateAdditionalCharges", "Summary", "SummaryJson", "ExportSummary", "ExportAll");
         Add("Fees",         new("fee_collection", true), "DeletePayment", "UpdatePayment", "SetPreviousDues");
         Add("Fees",         new("fee_collect"), "Collect", "SavePayment");
 
         Add("FeeStructure", new("fee_structure"), "Index", "Heads", "Create", "Edit", "Save", "Delete");
-        Add("FeeStructure", new("fees_due"), "FeesDue", "CollectFee", "GenerateMonthly");
+        Add("FeeStructure", new("fees_due"), "FeesDue", "ExportFeesDue", "CollectFee", "GenerateMonthly");
         Add("FeeFollowup",  new("fees_due"), "Index", "Student", "Add", "Delete", "Export");
 
         Add("StudyFollowup", new("study_followup"), "Index", "Student", "Add", "Delete", "Export", "Students");
 
-        Add("Expenses",     new("expenses_view"), "Index");
+        Add("Expenses",     new("expenses_view"), "Index", "Export");
         Add("Expenses",     new("expenses", true), "Create", "Edit", "Save", "Delete");
 
         Add("Marks",        new("marks_entry"), "Index", "Save");
