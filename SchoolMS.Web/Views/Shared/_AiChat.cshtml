@@ -1,0 +1,29 @@
+@inject SchoolMS.AI.AssistantOptions AiOptions
+@{
+    var aiUser = Context.Session.GetInt32("UserId");
+}
+@* Floating AI chat box: staff only (Class Representatives only work on attendance, so not for them). *@
+@if (AiOptions.Enabled && aiUser != null && Context.Session.GetInt32("IsCr") != 1)
+{
+    <link rel="stylesheet" href="~/css/ai-chat.css" asp-append-version="true"/>
+    <button type="button" id="aiFab" class="ai-fab" aria-label="AI Assistant kholein" title="AI Assistant">
+        <i class="fas fa-robot"></i><span>AI</span>
+    </button>
+    <section id="aiPanel" class="ai-panel" role="dialog" aria-label="AI Assistant" hidden data-user="@aiUser">
+        <header class="ai-head">
+            <div class="ai-title"><i class="fas fa-robot"></i><div><strong>AI Assistant</strong><small id="aiEngine">Data se seedha jawab</small></div></div>
+            <div class="ai-head-actions">
+                <button type="button" data-ai="help" title="Kya puch sakte hain" aria-label="Madad"><i class="fas fa-circle-question"></i></button>
+                <button type="button" data-ai="clear" title="Nayi chat" aria-label="Nayi chat"><i class="fas fa-trash-can"></i></button>
+                <button type="button" data-ai="expand" title="Bada / chhota" aria-label="Bada ya chhota karein"><i class="fas fa-up-right-and-down-left-from-center"></i></button>
+                <button type="button" data-ai="close" title="Band karein" aria-label="Band karein"><i class="fas fa-xmark"></i></button>
+            </div>
+        </header>
+        <div id="aiBody" class="ai-body" aria-live="polite"></div>
+        <form id="aiForm" class="ai-form" autocomplete="off">
+            <textarea id="aiInput" rows="1" maxlength="600" placeholder="Puchiye… jaise: aaj ki collection" aria-label="Apna sawaal likhein"></textarea>
+            <button type="submit" id="aiSend" aria-label="Bhejein"><i class="fas fa-paper-plane"></i></button>
+        </form>
+    </section>
+    <script src="~/js/ai-chat.js" asp-append-version="true" defer></script>
+}

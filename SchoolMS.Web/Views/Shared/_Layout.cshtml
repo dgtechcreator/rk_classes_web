@@ -956,5 +956,6 @@ document.addEventListener('input', function (e) { if (e.target && e.target.match
 })();
 </script>
 @await RenderSectionAsync("Scripts", required: false)
+@await Html.PartialAsync("_AiChat")
 </body>
 </html>

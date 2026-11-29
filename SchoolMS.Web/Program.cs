@@ -124,6 +124,9 @@ builder.Services.AddSession(o => {
 
 builder.Services.AddSingleton(new CommonConnectivity(connStr));
 
+// Floating AI chat box (read-only reports from plain English / Hinglish questions)
+SchoolMS.Web.Utils.AssistantSetup.AddAssistant(builder.Services, builder.Configuration, connStr);
+
 // Repos
 builder.Services.AddScoped<AuthRepo>();
 builder.Services.AddScoped<LookupRepo>();

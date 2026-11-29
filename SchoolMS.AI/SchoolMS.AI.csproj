@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <!-- No extra NuGet packages: SqlClient comes with SchoolMS.DB, the LLM is called with plain HttpClient. -->
+  <ItemGroup>
+    <ProjectReference Include="..\SchoolMS.Domain\SchoolMS.Domain.csproj" />
+    <ProjectReference Include="..\SchoolMS.DB\SchoolMS.DB.csproj" />
+  </ItemGroup>
+</Project>
